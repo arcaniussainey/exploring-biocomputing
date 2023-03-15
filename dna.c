@@ -206,6 +206,49 @@ uint32_t* count_kmers(DNASeq* seq, int k, int canonical){
 }
 
 
+/*
+    Rather than allocating 4^k lists of positions, we can store all the
+    positions in one array. If our counts for 3 buckets are 2,0,3 then
+    our offsets are 0,2,2,5. Positions for bucket i are in the range
+    [offsets[i], offsets[i+1]). The extra offset is the length of the list.
+*/
+typedef struct {
+    size_t* offsets;
+    size_t* positions;
+    size_t buckets;
+} KmerIndex;
+
+KmerIndex* index_kmers(DNASeq* seq, int k){
+    if (k < 1 || k > 10 || seq->length > UINT32_MAX){return NULL;}
+    uint32_t* counts = count_kmers(seq,k,0);
+    if (!counts){return NULL;}
+    KmerIndex* idx = malloc(sizeof(KmerIndex));
+    if (!idx){free(counts); return NULL;}
+    idx->buckets = (size_t)1 << (2*k);
+    idx->offsets = calloc(idx->buckets+1,sizeof(size_t));
+    size_t n = seq->length >= (size_t)k ? seq->length-k+1 : 0;
+    idx->positions = n <= SIZE_MAX/sizeof(size_t) ? calloc(n?n:1,sizeof(size_t)) : NULL;
+    if (!idx->offsets || !idx->positions){
+        free(counts); free(idx->offsets); free(idx->positions); free(idx); return NULL;
+    }
+    for (size_t i=0; i<idx->buckets; i++){
+        idx->offsets[i+1] = idx->offsets[i]+counts[i];
+        counts[i] = 0; // use the counts now as offsets relative to a bucket
+    }
+    uint64_t val = 0;
+    for (size_t i=0; i<seq->length; i++){
+        val = ((val<<2)|get_base(seq,i)) & (idx->buckets-1);
+        if (i+1 < (size_t)k){continue;}
+        idx->positions[idx->offsets[val]+counts[val]++] = i+1-k;
+    }
+    free(counts);
+    return idx;
+}
+
+void free_index(KmerIndex* idx){
+    free(idx->positions); free(idx->offsets); free(idx);
+}
+
 int main(){
     const char* input = "ACGTACGTTAGCTAGCTAGGATCCATTACGGT";
     DNASeq* seq = seq_from_string(input);
@@ -238,6 +281,16 @@ int main(){
         printf("%s %u\n", name, counts[i]);
     }
 
+    KmerIndex* idx = index_kmers(seq,3);
+    if (idx){
+        // ACG = 00 01 10 = 6
+        printf("ACG at:");
+        for (size_t i=idx->offsets[6]; i<idx->offsets[7]; i++){
+            printf(" %zu",idx->positions[i]);
+        }
+        printf("\n");
+        free_index(idx);
+    }
     free(counts);
     free(str); free(rc_str); free(rcrc_str);
     free_seq(seq); free_seq(rc); free_seq(rcrc);
