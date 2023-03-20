@@ -39,7 +39,7 @@ DNASeq* allocate_seq(size_t length){
     DNASeq* seq = malloc(sizeof(DNASeq));
     if (seq == NULL){return NULL;}
 
-    seq->size_words = (length + BASES_PW - 1) / BASES_PW;
+    seq->size_words = length/BASES_PW + (length%BASES_PW != 0);
     // allocate an extra word if the length isn't divisible by BASES_PW
 
     seq->words = calloc(seq->size_words ? seq->size_words : 1, sizeof(uint64_t));
@@ -247,6 +247,14 @@ KmerIndex* index_kmers(DNASeq* seq, int k){
 
 void free_index(KmerIndex* idx){
     free(idx->positions); free(idx->offsets); free(idx);
+}
+
+DNASeq* subseq(DNASeq* seq, size_t start, size_t len){
+    if (start > seq->length || len > seq->length-start){return NULL;}
+    DNASeq* ret = allocate_seq(len);
+    if (!ret){return NULL;}
+    for (size_t i=0; i<len; i++){set_base(ret,i,get_base(seq,start+i));}
+    return ret;
 }
 
 int main(){
