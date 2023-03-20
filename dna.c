@@ -151,31 +151,7 @@ void kmer_to_string(uint64_t kmer, int k, char* out){
     out[k] = '\0';
 }
 
-/*
-Counts every k-mer in a sequence, using the k-mer itself as an index.
 
-    k bases is 2k bits, so a k-mer IS a number between 0 and 4^k - 1.
-    That means our "hash table" is just an array of 4^k counters, with
-    no hashing and no collisions. The cost is memory, which is why we
-    cap k (4^12 counters is already 64MB).
-
-    We don't want to rebuild each k-mer from scratch at every position,
-    so we roll it. Shift left 2, bring in the new base, mask off the base
-    that fell out the top. With k=3, a window of C T A sliding onto a G:
-
-        fwd before:    01 11 00        (C T A)
-        shift left 2:  01 11 00 00
-        OR new G:      01 11 00 10
-        mask to 6 bits (2k) drops the C, leaving  11 00 10  (T A G)
-
-    The reverse complement of the window rolls too, just in the other
-    direction. Its first base is the complement of our newest base, so
-    the new base goes in at the TOP and everything else slides down.
-
-    If canonical is set, we count min(fwd, rev) so a k-mer and its
-    reverse complement are the same entry. Sequencing doesn't tell us
-    which strand we read, so this is usually what we want.
-*/
 uint32_t* count_kmers(DNASeq* seq, int k, int canonical){
     if (k < 1 || k > 12){return NULL;}
 
@@ -257,6 +233,7 @@ DNASeq* subseq(DNASeq* seq, size_t start, size_t len){
     return ret;
 }
 
+#ifndef DNA_TEST
 int main(){
     const char* input = "ACGTACGTTAGCTAGCTAGGATCCATTACGGT";
     DNASeq* seq = seq_from_string(input);
@@ -304,3 +281,5 @@ int main(){
     free_seq(seq); free_seq(rc); free_seq(rcrc);
     return 0;
 }
+
+#endif

@@ -28,5 +28,36 @@ Beyond that, a k-mer of length k is 2k bits, so it already is a number. For smal
 ### What's not here yet
 
 - `N` bases. Real data has them, and right now `seq_from_string` just refuses the input. A second bitmap marking unknown positions is probably the way to go.
-- Positions. Counting is only half an index; with the counts as prefix sums we could store where each k-mer occurs.
+- The index stores positions for ordinary (noncanonical) k-mers. We don't yet store which strand a match came from.
 - Reverse complementing a word at a time rather than a base at a time.
+
+
+## K-mers
+
+Counts every k-mer in a sequence, using the k-mer itself as an index.
+
+    k bases is 2k bits, so a k-mer IS a number between 0 and 4^k - 1.
+    That means our "hash table" is just an array of 4^k counters, with
+    no hashing and no collisions. The cost is memory, which is why we
+    cap k (4^12 counters is already 64MB).
+
+    We don't want to rebuild each k-mer from scratch at every position,
+    so we roll it. Shift left 2, bring in the new base, mask off the base
+    that fell out the top. With k=3, a window of C T A sliding onto a G:
+
+        fwd before:    01 11 00        (C T A)
+        shift left 2:  01 11 00 00
+        OR new G:      01 11 00 10
+        mask to 6 bits (2k) drops the C, leaving  11 00 10  (T A G)
+
+    The reverse complement of the window rolls too, just in the other
+    direction. Its first base is the complement of our newest base, so
+    the new base goes in at the TOP and everything else slides down.
+
+    If canonical is set, we count min(fwd, rev) so a k-mer and its
+    reverse complement are the same entry. Sequencing doesn't tell us
+    which strand we read, so this is usually what we want.
+
+If the counts are 2, 0, 3 then the positions for the last k-mer start at offset 2, and stop before offset 5. We retain the offsets and use the counts as our current position in each bucket when filling them.
+
+`gcc test.c -o test && ./test` checks packing across words, subsequences, and the index.
